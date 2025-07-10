@@ -15,7 +15,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-def train(modelDict = None):
+def train(modelDict = None, saveTrainOutput = False):
     if(os.path.exists('output') == False):
         os.mkdir('output')
     
@@ -25,14 +25,17 @@ def train(modelDict = None):
         datasetsDict = torch.load("./datasets.pt")
         trainDataset = datasetsDict['trainDataset']
         valDataset = datasetsDict['valDataset']
+        
         del datasetsDict
     else:
         myDataset = BW2ClrImageDataset(bw_img_dir = 'dataset_equal_bw/', clr_img_dir = 'dataset_equal/')
         trainDataset, valDataset = random_split(myDataset, [0.8, 0.2])
         torch.save({'trainDataset': trainDataset,
                     'valDataset': valDataset}, "./datasets.pt")
+    
+    lossOverTime = []
 
-    batch_size = 1
+    batch_size = 1 
     trainDataloader = DataLoader(trainDataset, batch_size=batch_size, shuffle=True, num_workers=8)
  
     model = UNetColorizer()
@@ -44,13 +47,14 @@ def train(modelDict = None):
 
     criterion = torch.nn.MSELoss()
     optimizer = torch.optim.Adam(model.parameters(), lr=learningRate, betas=(0.9, 0.999), eps=1e-08)
-    lossOverTime = []
+    
     startEpoch = 0
 
     if(modelDict is not None):
         model.load_state_dict(modelDict['model_state_dict'])
         loss = modelDict['loss']
         startEpoch = modelDict['epoch'] + 1
+        lossOverTime = modelDict['lossList']
         optimizer.load_state_dict(modelDict['optimizer_state_dict'])
     
     for epoch in range(startEpoch, num_epochs):
@@ -72,28 +76,16 @@ def train(modelDict = None):
             
             print("Epoch", epoch, " | Batch", batch_ndx, " | Total", len(trainDataloader), " | LR:", np.round(learningRate, 7), " | Batch Loss:", np.round(batchLoss, 5), " | Time:", np.round(time.time() - startOfBatch, 5))
 
-            #For visualization of an output
-            cv2.imwrite("output/train" + str(batch_ndx % 50) + "_predicted.png", torch.transpose(colorOutput[0][:].unsqueeze(3), 0, 3).squeeze().cpu().detach().numpy() * 128 + 128)
-            cv2.imwrite("output/train" + str(batch_ndx % 50) + "_color.png", torch.transpose(clrImgsTensor[0][:].unsqueeze(3), 0, 3).squeeze().cpu().detach().numpy() * 128 + 128)
-            cv2.imwrite("output/train" + str(batch_ndx % 50) + "_bw.png", bwImgsTensor[0][0].cpu().detach().numpy() * 128 + 128)
-            
-            try:
-                torch.save({
-                        'epoch': epoch,
-                        'model_state_dict': model.state_dict(),
-                        'optimizer_state_dict': optimizer.state_dict(),
-                        'loss': loss,
-                        'batch_ndx': batch_ndx,
-                        'learningRate': learningRate,
-                        'batch_size': batch_size,
-                        'lossList': lossOverTime,
-                        }, "./upscalingModel_inProgress.pt")
-            except Exception as e:
-                print(e)
-                
             startOfBatch = time.time()
 
-        time.sleep(1)
+            #For visualization of an output
+            if(saveTrainOutput):
+                predictedImage = torch.transpose(colorOutput[0][:].unsqueeze(3), 0, 3).squeeze().cpu().detach().numpy() * 128 + 128
+                predictedImage = np.clip(predictedImage, 0, 255)
+                cv2.imwrite("output/train" + str(batch_ndx % 50) + "_predicted.png", predictedImage)
+                cv2.imwrite("output/train" + str(batch_ndx % 50) + "_color.png", torch.transpose(clrImgsTensor[0][:].unsqueeze(3), 0, 3).squeeze().cpu().detach().numpy() * 128 + 128)
+                cv2.imwrite("output/train" + str(batch_ndx % 50) + "_bw.png", bwImgsTensor[0][0].cpu().detach().numpy() * 128 + 128)
+
         print("----------------------------")
         print("Epoch", epoch, "Loss:", currentLoss)
         print("----------------------------")
@@ -123,10 +115,12 @@ def train(modelDict = None):
 
 def main(args = None):   
     parser = argparse.ArgumentParser(description='Neural Network Colorization Project in Pytorch')
+    parser.add_argument('--saveTrainOutput', action = 'store_true', default = False, help = "Save the train output to a picture")
+    parser.add_argument('--modelLoadDict', type = str, default = 'upscalingModel_recentEpoch.pt')
     args = parser.parse_args()
     
-    modelDict = torch.load('upscalingModel_recentEpoch - 7 epochs.pt')
-    train(modelDict = modelDict)
+    modelDict = torch.load(args.modelLoadDict)
+    train(modelDict = modelDict, saveTrainOutput = args.saveTrainOutput)
 
 if __name__ == "__main__":
     main()
