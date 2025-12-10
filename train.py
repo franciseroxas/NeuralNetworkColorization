@@ -28,24 +28,24 @@ def train(modelDict = None, saveTrainOutput = False):
         
         del datasetsDict
     else:
-        myDataset = BW2ClrImageDataset(bw_img_dir = 'dataset_equal_bw/', clr_img_dir = 'dataset_equal/')
-        trainDataset, valDataset = random_split(myDataset, [0.8, 0.2])
+        myDataset = BW2ClrImageDataset(bw_img_dir = 'dataset_bw/', clr_img_dir = 'dataset/')
+        trainDataset, valDataset = random_split(myDataset, [0.7, 0.3])
         torch.save({'trainDataset': trainDataset,
                     'valDataset': valDataset}, "./datasets.pt")
     
     lossOverTime = []
 
-    batch_size = 1 
+    batch_size = 1
     trainDataloader = DataLoader(trainDataset, batch_size=batch_size, shuffle=True, num_workers=8)
  
     model = UNetColorizer()
     if torch.cuda.is_available():
         model.cuda()
         
-    learningRate = 0.0001 / batch_size
+    learningRate = 0.001 / batch_size
     num_epochs = 100
 
-    criterion = torch.nn.MSELoss()
+    criterion = torch.nn.L1Loss()
     optimizer = torch.optim.Adam(model.parameters(), lr=learningRate, betas=(0.9, 0.999), eps=1e-08)
     
     startEpoch = 0
@@ -60,7 +60,7 @@ def train(modelDict = None, saveTrainOutput = False):
     for epoch in range(startEpoch, num_epochs):
         currentLoss = 0
         startOfBatch = time.time()
-        for batch_ndx, data in enumerate(trainDataloader):
+        for batch_ndx, data in enumerate(trainDataloader):   
             bwImgsTensor, clrImgsTensor = data
             bwImgsTensor, clrImgsTensor = bwImgsTensor.to(device), clrImgsTensor.to(device)
             
@@ -119,7 +119,13 @@ def main(args = None):
     parser.add_argument('--modelLoadDict', type = str, default = 'upscalingModel_recentEpoch.pt')
     args = parser.parse_args()
     
-    modelDict = torch.load(args.modelLoadDict)
+    try:
+        print("Loading model from", args.modelLoadDict)
+        modelDict = torch.load(args.modelLoadDict)
+    except Exception as e:
+        print(e)
+        modelDict = None
+        
     train(modelDict = modelDict, saveTrainOutput = args.saveTrainOutput)
 
 if __name__ == "__main__":

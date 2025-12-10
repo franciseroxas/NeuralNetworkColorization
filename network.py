@@ -1,75 +1,93 @@
 import torch
 import torch.nn as nn
+import numpy as np
 
 class UNetConvBlock(nn.Module):
     def __init__(self):
         super(UNetConvBlock, self).__init__()
         #3x3 block 
         #3x3 
-        self.block1 = nn.Sequential(nn.ConstantPad2d(1, -1),
-                                    nn.Conv2d(in_channels = 256, out_channels = 64, kernel_size = (3,3)),
-                                    nn.BatchNorm2d(num_features = 64),
+                                            
+        self.K1 = nn.Sequential(nn.ConstantPad2d(1, -0.1),
+                                    nn.Conv2d(in_channels = 257, out_channels = 32, kernel_size = (3,3)),
+                                    nn.BatchNorm2d(num_features = 32),
                                     nn.ReLU(inplace = True),                            
-                                    nn.Conv2d(in_channels = 64, out_channels = 64, kernel_size = (3,3), padding = (1,1)),
-                                    nn.BatchNorm2d(num_features = 64))
-        
-        #3x3 
-        #3x5
-        self.block2 = nn.Sequential(nn.ConstantPad2d(1, -1),
-                                    nn.Conv2d(in_channels = 256, out_channels = 64, kernel_size = (3,3)),
-                                    nn.BatchNorm2d(num_features = 64),
-                                    nn.ReLU(inplace = True), 
-                                    nn.Conv2d(in_channels = 64, out_channels = 64, kernel_size = (5,5), padding = (2,2)),
-                                    nn.BatchNorm2d(num_features = 64))
-        
-        #5x5 
-        #3x3
-        self.block3 = nn.Sequential(nn.ConstantPad2d(2, -1),
-                                    nn.Conv2d(in_channels = 256, out_channels = 64, kernel_size = (5,5)),
-                                    nn.BatchNorm2d(num_features = 64),
-                                    nn.ReLU(inplace = True), 
-                                    nn.Conv2d(in_channels = 64, out_channels = 64, kernel_size = (3,3), padding = (1,1)),
-                                    nn.BatchNorm2d(num_features = 64))
-        
-        #5x5
-        #5x5
-        self.block4 = nn.Sequential(nn.ConstantPad2d(2, -1),
-                                    nn.Conv2d(in_channels = 256, out_channels = 64, kernel_size = (5,5)),
-                                    nn.BatchNorm2d(num_features = 64),
-                                    nn.ReLU(inplace = True), 
-                                    nn.Conv2d(in_channels = 64, out_channels = 64, kernel_size = (5,5), padding = (2,2)),
-                                    nn.BatchNorm2d(num_features = 64))
-                                    
-        self.convolutionalization1 = nn.Sequential(nn.Conv2d(in_channels = 256, out_channels = 256, kernel_size = (1,1)),
-                                                   nn.BatchNorm2d(num_features = 256),
-                                                   nn.ReLU(inplace = True),
-                                                   nn.Conv2d(in_channels = 256, out_channels = 256, kernel_size = (1,1)),
-                                                   nn.BatchNorm2d(num_features = 256),
-                                                   nn.ReLU(inplace = True),
-                                                   nn.Conv2d(in_channels = 256, out_channels = 256, kernel_size = (1,1)))
+                                    nn.Conv2d(in_channels = 32, out_channels = 32, kernel_size = (3,3), padding = (1,1)),
+                                    nn.BatchNorm2d(num_features = 32),
+                                    nn.ReLU(inplace = True),                           
+                                    nn.Conv2d(in_channels = 32, out_channels = 256, kernel_size = (3,3), padding = (1,1)),
+                                    nn.BatchNorm2d(num_features = 256))
                                                         
-        self.convolutionalization2 = nn.Sequential(nn.Conv2d(in_channels = 256, out_channels = 256, kernel_size = (1,1)),
-                                                   nn.BatchNorm2d(num_features = 256),
-                                                   nn.ReLU(inplace = True),
-                                                   nn.Conv2d(in_channels = 256, out_channels = 256, kernel_size = (1,1)),
-                                                   nn.BatchNorm2d(num_features = 256),
-                                                   nn.ReLU(inplace = True),
-                                                   nn.Conv2d(in_channels = 256, out_channels = 256, kernel_size = (1,1)))
+        self.Q1 = nn.Sequential(nn.ConstantPad2d(1, -0.1),
+                                    nn.Conv2d(in_channels = 257, out_channels = 32, kernel_size = (3,3)),
+                                    nn.BatchNorm2d(num_features = 32),
+                                    nn.ReLU(inplace = True),                            
+                                    nn.Conv2d(in_channels = 32, out_channels = 32, kernel_size = (3,3), padding = (1,1)),
+                                    nn.BatchNorm2d(num_features = 32),
+                                    nn.ReLU(inplace = True),                           
+                                    nn.Conv2d(in_channels = 32, out_channels = 256, kernel_size = (3,3), padding = (1,1)),
+                                    nn.BatchNorm2d(num_features = 256))
+                                                   
+        self.V1 = nn.Sequential(nn.ConstantPad2d(1, -0.1),
+                                    nn.Conv2d(in_channels = 257, out_channels = 32, kernel_size = (3,3)),
+                                    nn.BatchNorm2d(num_features = 32),
+                                    nn.ReLU(inplace = True),                            
+                                    nn.Conv2d(in_channels = 32, out_channels = 32, kernel_size = (3,3), padding = (1,1)),
+                                    nn.BatchNorm2d(num_features = 32),
+                                    nn.ReLU(inplace = True),                           
+                                    nn.Conv2d(in_channels = 32, out_channels = 256, kernel_size = (3,3), padding = (1,1)),
+                                    nn.BatchNorm2d(num_features = 256))
+                                                   
+        self.softmax1 = nn.Softmax(dim = 2)
+        self.softmax2 = nn.Softmax(dim = 3)
+        
+        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+                
+    def forward(self, input):        
+        expTensorBatch = torch.tensor(torch.exp(torch.linspace(0, 1, steps = input.shape[2] * input.shape[3])).reshape(1, 1, input.shape[2], input.shape[3]), requires_grad=False).to(self.device)
+        expTensorFull = expTensorBatch.expand(input.shape[0], -1, -1, -1)
+
+        #Make shift attention
+        K = self.K1(torch.cat([input, expTensorFull], dim = 1))
+        Q = self.Q1(torch.cat([input, expTensorFull], dim = 1))
+        V = self.V1(torch.cat([input, expTensorFull], dim = 1))
+        
+        #Make shift attention mechanism to choose between pixels
+        output = self.softmax2(self.softmax1(Q * V / np.sqrt(V.shape[2])) / np.sqrt(V.shape[3])) * K
+        
+        return output
+        
+class MLP(nn.Module):
+    def __init__(self):
+        super(MLP, self).__init__()
+        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        
+        #Tensor for location of pixel relative to other pixels (relative x distance of each pixel)
+        self.expTensorFull = torch.tensor(torch.exp(torch.linspace(0, 1, steps = 256 * 256)).reshape(1, 1, 256, 256), requires_grad=False).to(self.device)
+        
+        #Transpose of the location tensor for the context of where each pixel is (relative y distance of each pixel)
+        self.expTensorTrans = torch.transpose(self.expTensorFull, 2, 3)
+        
+        #Initial dimension expansion
+        self.linear1 = nn.Linear(3, 256)
+        
+        #Normalization and RELU
+        self.batchnorm1 = nn.BatchNorm2d(num_features = 256)
+        self.relu1 = nn.ReLU(inplace = True)
         
     def forward(self, input):
-        block1 = self.block1(input)
-        block2 = self.block2(input)
-        block3 = self.block3(input)
-        block4 = self.block4(input)
+        x = torch.cat([input, self.expTensorFull.expand(input.shape[0], -1, -1, -1), self.expTensorTrans.expand(input.shape[0], -1, -1, -1)], 1)
+        #Flip to allow for the linear layer 
+        x = torch.transpose(x, 1, 3)
+        x = self.linear1(x)
         
-        output = torch.zeros(block4.shape[0], block4.shape[1]*4, block4.shape[2], block4.shape[3], device = block4.device)
-        output[:, 0::4, :, :] = block1
-        output[:, 1::4, :, :] = block2
-        output[:, 2::4, :, :] = block3
-        output[:, 3::4, :, :] = block4
+        #Flip back to image shape
+        x = torch.transpose(x, 1, 3)
         
-        output = self.convolutionalization1(output) + self.convolutionalization2(input)
-        return output
+        #Normalize and activation
+        x = self.batchnorm1(x)
+        x = self.relu1(x)
+        return x
 
 #Change to a better upscaler after getting this one to work
 class UNetColorizer(nn.Module):
@@ -77,11 +95,15 @@ class UNetColorizer(nn.Module):
     def __init__(self):
         super(UNetColorizer, self).__init__()
         
+        #dimension expansion
+        self.mlp1 = MLP()
+        
         #Encoder
-        self.encode1 = nn.Sequential(nn.ConstantPad2d(1, -1),
-                                     nn.Conv2d(in_channels = 1, out_channels = 256, kernel_size = (3,3)), 
+        self.encode1 = nn.Sequential(UNetConvBlock(),
                                      nn.BatchNorm2d(num_features = 256),
+                                     nn.ReLU(inplace = True), 
                                      UNetConvBlock(),
+                                     nn.BatchNorm2d(num_features = 256),
                                      nn.ReLU(inplace = True), 
                                      nn.Conv2d(in_channels = 256, out_channels = 64, kernel_size = (3,3), padding = (1,1)), 
                                      nn.BatchNorm2d(num_features = 64))
@@ -91,8 +113,10 @@ class UNetColorizer(nn.Module):
                                      nn.BatchNorm2d(num_features = 256),
                                      nn.ReLU(inplace = True), 
                                      UNetConvBlock(),
+                                     nn.BatchNorm2d(num_features = 256),
                                      nn.ReLU(inplace = True), 
                                      UNetConvBlock(),
+                                     nn.BatchNorm2d(num_features = 256),
                                      nn.ReLU(inplace = True), 
                                      nn.Conv2d(in_channels = 256, out_channels = 64, kernel_size = (3,3), padding = (1,1)), 
                                      nn.BatchNorm2d(num_features = 64))
@@ -101,8 +125,10 @@ class UNetColorizer(nn.Module):
                                      nn.BatchNorm2d(num_features = 256),
                                      nn.ReLU(inplace = True), 
                                      UNetConvBlock(),
+                                     nn.BatchNorm2d(num_features = 256),
                                      nn.ReLU(inplace = True), 
                                      UNetConvBlock(),
+                                     nn.BatchNorm2d(num_features = 256),
                                      nn.ReLU(inplace = True), 
                                      nn.Conv2d(in_channels = 256, out_channels = 64, kernel_size = (3,3), padding = (1,1)), 
                                      nn.BatchNorm2d(num_features = 64))
@@ -111,48 +137,59 @@ class UNetColorizer(nn.Module):
                                      nn.BatchNorm2d(num_features = 256),
                                      nn.ReLU(inplace = True), 
                                      UNetConvBlock(),
+                                     nn.BatchNorm2d(num_features = 256),
                                      nn.ReLU(inplace = True), 
-                                     UNetConvBlock())
+                                     UNetConvBlock(),
+                                     nn.BatchNorm2d(num_features = 256))
                                              
         #BottleNeck
         self.bottleNeck1 = nn.Sequential(nn.Conv2d(in_channels = 256, out_channels = 256, kernel_size = (3,3), padding = (1,1)), 
                                      nn.BatchNorm2d(num_features = 256),
                                      nn.ReLU(inplace = True), 
                                      UNetConvBlock(),
+                                     nn.BatchNorm2d(num_features = 256),
                                      nn.ReLU(inplace = True), 
-                                     UNetConvBlock())
+                                     UNetConvBlock(),
+                                     nn.BatchNorm2d(num_features = 256))
                                      
         self.bottleNeck2 = nn.Sequential(nn.Conv2d(in_channels = 256, out_channels = 256, kernel_size = (3,3), padding = (1,1)), 
                                      nn.BatchNorm2d(num_features = 256),
                                      nn.ReLU(inplace = True), 
                                      UNetConvBlock(),
+                                     nn.BatchNorm2d(num_features = 256),
                                      nn.ReLU(inplace = True), 
-                                     UNetConvBlock())
+                                     UNetConvBlock(),
+                                     nn.BatchNorm2d(num_features = 256))
         
         #Decoder
         self.decode1 = nn.Sequential(nn.Conv2d(in_channels = 512, out_channels = 256, kernel_size = (3,3), padding = (1,1)), 
                                      nn.BatchNorm2d(num_features = 256),
                                      nn.ReLU(inplace = True), 
                                      UNetConvBlock(),
+                                     nn.BatchNorm2d(num_features = 256),
                                      nn.ReLU(inplace = True), 
-                                     UNetConvBlock())
+                                     UNetConvBlock(),
+                                     nn.BatchNorm2d(num_features = 256))
                                      
         self.decode2 = nn.Sequential(nn.Conv2d(in_channels = 128, out_channels = 256, kernel_size = (3,3), padding = (1,1)), 
                                      nn.BatchNorm2d(num_features = 256),
                                      nn.ReLU(inplace = True), 
                                      UNetConvBlock(),
+                                     nn.BatchNorm2d(num_features = 256),
                                      nn.ReLU(inplace = True), 
-                                     UNetConvBlock())                             
+                                     UNetConvBlock(),
+                                     nn.BatchNorm2d(num_features = 256))                             
                                      
         self.decode3 = nn.Sequential(nn.Conv2d(in_channels = 128, out_channels = 256, kernel_size = (3,3), padding = (1,1)), 
                                      nn.BatchNorm2d(num_features = 256),
                                      nn.ReLU(inplace = True), 
                                      UNetConvBlock(),
+                                     nn.BatchNorm2d(num_features = 256),
                                      nn.ReLU(inplace = True), 
-                                     UNetConvBlock())
+                                     UNetConvBlock(),
+                                     nn.BatchNorm2d(num_features = 256))
                                      
-        self.decode4 = nn.Sequential(nn.ConstantPad2d(1, -1),
-                                     nn.Conv2d(in_channels = 128, out_channels = 256, kernel_size = (3,3)), 
+        self.decode4 = nn.Sequential(nn.Conv2d(in_channels = 128, out_channels = 256, kernel_size = (3,3), padding = (1,1)), 
                                      nn.BatchNorm2d(num_features = 256),
                                      nn.ReLU(inplace = True), 
                                      nn.Conv2d(in_channels = 256, out_channels = 256, kernel_size = (3,3), padding = (1,1)), 
@@ -170,8 +207,11 @@ class UNetColorizer(nn.Module):
                                                         nn.Conv2d(in_channels = 256, out_channels = 3, kernel_size = (1,1)))
                                                         
     def forward(self, input):
+        #Hadamard product with a random tensor to expand the dimension (see fgl)
+        x = self.mlp1(input)
+        
         #Encoder
-        encode1 = self.encode1(input)
+        encode1 = self.encode1(x)
         
         #256 x 256
         inputEncode2 = torch.zeros((encode1.shape[0], encode1.shape[1]*4, int(encode1.shape[2]/2), int(encode1.shape[3]/2)), device = encode1.device)
